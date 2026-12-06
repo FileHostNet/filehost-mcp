@@ -1,0 +1,23 @@
+# FileHost.net MCP server
+
+Lets AI assistants and agents that support the Model Context Protocol use a [FileHost.net](https://filehost.net) account: upload local files, import links, list, search, rename, move and delete files and folders, read views and earnings, and build embed links. No dependencies, Node.js 18+.
+
+Add it to your MCP client's settings:
+
+```json
+{
+  "mcpServers": {
+    "filehost": {
+      "command": "npx",
+      "args": ["-y", "@filehost/mcp"],
+      "env": { "FILEHOST_API_KEY": "YOUR_API_KEY" }
+    }
+  }
+}
+```
+
+API keys are in Settings > API on filehost.net. Give the agent a read-only key if it should only look. Deleting tools are marked as destructive, so assistants ask before using them.
+
+Tools: account_info, account_stats, upload_file, remote_upload, remote_upload_status, remote_upload_list, clone_file, list_files, search_files, file_info, file_status, rename_file, move_file, delete_files, list_folders, create_folder, rename_folder, delete_folder, embed_url.
+
+Reference: https://filehost.net/api-docs
