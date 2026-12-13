@@ -1,6 +1,6 @@
 {
   "name": "@filehost/mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "MCP server for FileHost.net: lets AI agents upload, import and manage videos and files with your API key",
   "type": "module",
   "bin": {
