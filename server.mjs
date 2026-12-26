@@ -18,6 +18,9 @@
  *   }
  *
  * Create a read-only key in Settings > API if the agent should only look, not change anything.
+ *
+ * upload_file sends videos only, and never hidden files or keys. To allow other files, or to keep uploads to
+ * some folders, list the folders in FILEHOST_UPLOAD_DIRS (separated by ":", on Windows by ";").
  * Reference: https://filehost.net/api-docs (Markdown: /api-docs.md, OpenAPI: /openapi.json)
  * License: MIT
  */
@@ -35,6 +38,50 @@ const READ = { readOnlyHint: true, openWorldHint: true };
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 const DELETE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
 
+const VIDEO_FILE = /\.(3gp|asf|avi|divx|flv|m2ts|m2v|m4v|mkv|mov|mp4|mpeg|mpg|mts|mxf|ogg|ogv|qt|rm|rmvb|ts|vob|webm|wmv|xvid)$/i;
+const SECRET_FILE = /(^|[\\/])(id_(rsa|dsa|ecdsa|ed25519)[^\\/]*|[^\\/]*\.(pem|key|ppk|p12|pfx|jks|keystore|kdbx?|env|ovpn|gpg|asc))$/i;
+
+/** .ts and .mts are also TypeScript: a video of that kind starts with 0x47, or has it after a 4-byte time code. */
+async function looksLikeVideo(path) {
+    if (!/\.m?ts$/i.test(path)) return true;
+    const { open } = await import('node:fs/promises');
+    const file = await open(path);
+    try {
+        const { buffer } = await file.read(Buffer.alloc(5), 0, 5, 0);
+        return buffer[0] === 0x47 || buffer[4] === 0x47;
+    } finally {
+        await file.close();
+    }
+}
+
+/**
+ * The real path of a file the agent may upload. Uploads get a public link, and an agent can be talked into
+ * things by what it reads, so hidden files and keys never leave the computer, and files that are not videos
+ * only from the folders the owner lists in FILEHOST_UPLOAD_DIRS.
+ */
+async function uploadPath(input) {
+    const [{ realpath, stat }, { delimiter, isAbsolute, relative, resolve, sep }] = await Promise.all([import('node:fs/promises'), import('node:path')]);
+    const dirs = [];
+    for (const dir of (process.env.FILEHOST_UPLOAD_DIRS || '').split(delimiter).map((d) => d.trim()).filter(Boolean)) {
+        const real = await realpath(resolve(dir)).catch(() => null);
+        if (real) dirs.push(real);
+    }
+    // Links are followed first: what counts is the file behind them.
+    const path = await realpath(resolve(String(input || ''))).catch(() => null);
+    if (!path || !(await stat(path)).isFile()) throw new Error('File not found: ' + input);
+    const inside = dirs.map((dir) => relative(dir, path)).find((rel) => rel && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel));
+    if (process.env.FILEHOST_UPLOAD_DIRS && inside === undefined) {
+        throw new Error('Not uploaded: the file is outside the folders allowed in FILEHOST_UPLOAD_DIRS.');
+    }
+    if ((inside ?? path).split(sep).some((part) => part.length > 1 && part.startsWith('.')) || SECRET_FILE.test(path)) {
+        throw new Error('Not uploaded: hidden files and keys are never uploaded.');
+    }
+    if (inside === undefined && !(VIDEO_FILE.test(path) && await looksLikeVideo(path))) {
+        throw new Error('Not uploaded: only videos are, unless the owner lists the folder of the file in FILEHOST_UPLOAD_DIRS.');
+    }
+    return path;
+}
+
 /** name => [description, input properties, required, annotations, handler(client, args)] */
 const TOOLS = {
     account_info: ['Account details: email, balance, storage used and left, upload level and premium expiry.', {}, [], READ,
@@ -42,9 +89,9 @@ const TOOLS = {
     account_stats: ['Daily views and earnings, for the last N days (default 7, max 120) or a date range.',
         { last: int('Number of days'), from_date: str('YYYY-MM-DD'), to_date: str('YYYY-MM-DD') }, [], READ,
         (fh, a) => fh.accountStats({ last: a.last, fromDate: a.from_date, toDate: a.to_date })],
-    upload_file: ['Upload a file from this computer. Large files are sent in resumable parts. Returns the file info with file_code, watch and embed links.',
+    upload_file: ['Upload a video from this computer. Anyone with the link can open it, so ask the user before calling this. Other kinds of files only work from folders the user allowed (FILEHOST_UPLOAD_DIRS). Large files are sent in resumable parts. Returns the file info with file_code, watch and embed links.',
         { path: str('Absolute path of the local file'), title: str('Title (default: the file name)'), folder_id: folderArg }, ['path'], WRITE,
-        (fh, a) => fh.upload(a.path, { title: a.title, folderId: a.folder_id })],
+        async (fh, a) => fh.upload(await uploadPath(a.path), { title: a.title, folderId: a.folder_id })],
     remote_upload: ['Import a file from a public http(s) URL (direct links and supported video sites). Returns a transfer code; check it with remote_upload_status.',
         { url: str('Public http or https address'), title: str('Title of the new file'), folder_id: folderArg }, ['url'], WRITE,
         (fh, a) => fh.remoteUpload(a.url, { folderId: a.folder_id, title: a.title })],
@@ -175,6 +222,10 @@ process.stdin.on('data', (chunk) => {
             continue;
         }
         for (const m of Array.isArray(msg) ? msg : [msg]) {
+            if (m === null || typeof m !== 'object') {
+                fail(null, -32600, 'Invalid Request');
+                continue;
+            }
             handle(m).catch((err) => m.id !== undefined && fail(m.id, -32603, String(err && err.message ? err.message : err)));
         }
     }
