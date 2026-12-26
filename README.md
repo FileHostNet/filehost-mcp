@@ -26,6 +26,8 @@ Uploads can be opened by anyone with their link, so `upload_file` is careful: it
 "env": { "FILEHOST_API_KEY": "YOUR_API_KEY", "FILEHOST_UPLOAD_DIRS": "/home/me/uploads" }
 ```
 
-Tools: account_info, account_stats, upload_file, remote_upload, remote_upload_status, remote_upload_list, clone_file, list_files, search_files, file_info, file_status, rename_file, move_file, delete_files, list_folders, create_folder, rename_folder, delete_folder, embed_url.
+Tools: account_info, account_stats, upload_file, wait_until_ready, remote_upload, remote_upload_status, remote_upload_list, remote_slots, clone_file, list_files, search_files, file_info, file_status, rename_file, move_file, delete_files, list_folders, create_folder, rename_folder, delete_folder, embed_url.
+
+`upload_file` answers with the file's links first. It and `wait_until_ready` report progress to clients that ask for it. While the account's encoding queue is full an upload waits up to 5 minutes. The list, search and folder tools take `type: "file"` for files that are not videos.
 
 Reference: https://filehost.net/api-docs
