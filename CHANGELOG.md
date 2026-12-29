@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5 (2026-12-29)
+
+- Built with the JavaScript client 1.0.5: large files go up with 6 to 16 parts at once (was 3 to 8), and parts on slow connections get more time.
+
 ## 1.0.4 (2026-12-26)
 
 - `embed_url` points to the site instead of the API host.
